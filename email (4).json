@@ -85,7 +85,7 @@
       "webhookId": "9253467c-1edb-4f2e-bec2-a46efc968f72",
       "credentials": {
         "gmailOAuth2": {
-          "id": "zwuN5ROlWrvBSQsV",
+          "id": "",
           "name": "Gmail account"
         }
       }
