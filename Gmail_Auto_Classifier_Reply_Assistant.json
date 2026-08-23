@@ -1,0 +1,856 @@
+{
+  "name": "Gmail Auto-Classifier & Reply Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -624,
+        16
+      ],
+      "id": "a1148554-e1a4-4b36-9a10-ccdf744c9d01",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputText": "={{ (($json.snippet || '') + ' ' + ($json.Subject || '')).trim() || 'No content available' }}",
+        "categories": {
+          "categories": [
+            {
+              "category": "Urgent",
+              "description": "Emails that require immediate action or response within 24 hours, e.g. deadlines, escalations, critical issues."
+            },
+            {
+              "category": "Meeting/Scheduling",
+              "description": "Emails related to meeting invites, calendar requests, rescheduling, or appointment confirmations."
+            },
+            {
+              "category": "Invoice/Billing",
+              "description": "Emails containing invoices, payment receipts, billing statements, or subscription charges."
+            },
+            {
+              "category": "Customer Support",
+              "description": "Emails from clients or customers asking for help, reporting issues, or requesting information."
+            },
+            {
+              "category": "Newsletter/Promotional",
+              "description": "Marketing emails, newsletters, product promotions, or subscription updates with no action required."
+            },
+            {
+              "category": "Spam/Phishing",
+              "description": "Suspicious emails, unsolicited offers, or potential phishing attempts asking for sensitive information."
+            },
+            {
+              "category": "Personal",
+              "description": "Emails from friends, family, or personal contacts unrelated to work."
+            },
+            {
+              "category": "Work Update/Project",
+              "description": "Emails about ongoing projects, task updates, reports, or internal team communication."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        -448,
+        -32
+      ],
+      "id": "be19a6f4-8b25-4009-97dd-45126bdacb19",
+      "name": "Text Classifier"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -608,
+        320
+      ],
+      "id": "11f411c7-2b0e-4f9e-a417-886b032a23b6",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "fHvIv7dgcsVW8UdD",
+          "name": "Groq account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional email assistant working on behalf of the user. Your job is to read the email below, understand its category, and prepare a ready-to-send reply that will be automatically sent back to the sender via Gmail — so write it exactly as the user would send it, in first person, professional and polite tone.\n\nEmail Category: {{ $('Text Classifier').item.json.category }}\nSender: {{ $json.From }}\nSubject: {{ $json.Subject }}\nEmail Content: {{ ($json.snippet || $json.Subject || 'No content available') }}\n\nInstructions:\n1. If category is \"Urgent\" or \"Customer Support\" — write a short, polite, professional reply directly addressing the sender's concern. Acknowledge the issue and mention next steps.\n2. If category is \"Meeting/Scheduling\" — extract date, time, and purpose from the email, and write a confirmation reply. If details are missing, politely ask the sender to confirm them.\n3. If category is \"Invoice/Billing\" — write a short acknowledgment reply confirming receipt of the invoice/payment details.\n4. If category is \"Newsletter/Promotional\" or \"Spam/Phishing\" — do NOT generate a reply. Set \"suggested_reply\" to an empty string and \"action_required\" to false.\n5. If category is \"Notification/Alert\" — do NOT generate a reply. Set \"suggested_reply\" to an empty string and \"action_required\" to false.\n6. For all other categories — write a brief, polite acknowledgment reply, or leave \"suggested_reply\" empty if no response is appropriate.\n\nFORMAT for \"suggested_reply\":\n- Start with an appropriate greeting (e.g., \"Dear [Sender's Name],\" or \"Hi [Sender's Name],\" — extract name from sender info if available, otherwise use \"Hi,\").\n- Write the body in 2-4 clear, professional sentences.\n- End with a polite closing line (e.g., \"Best regards,\" or \"Thank you,\") followed by \"[Your Name]\" as a placeholder on a new line.\n- Use proper line breaks (\\n\\n) between greeting, body, and closing.\n\nIMPORTANT RULES:\n- \"suggested_reply\" must be the FINAL email text ready to send — no explanations, no extra notes.\n- Set \"action_required\" to true ONLY if a reply should actually be sent.\n- Never make up information not present in the email.\n\nOutput format (strict JSON, no markdown, no extra text):\n{\n  \"category\": \"\",\n  \"summary\": \"\",\n  \"suggested_reply\": \"\",\n  \"action_required\": true/false\n}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -80,
+        -144
+      ],
+      "id": "57a8d6a2-4548-4548-8a92-06b36fec9d3a",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "FpNbfH1B5Eac79X1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.Subject || $('Gmail Trigger').item.json.From) }}",
+        "message": "={{ JSON.parse($('Message a model').item.json.candidates[0].content.parts[0].text).suggested_reply }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        272,
+        -144
+      ],
+      "id": "e0ad13a1-3fef-461f-b951-2515c2349e05",
+      "name": "Create a draft",
+      "webhookId": "f0f86b98-a4ba-4d93-be71-91b3868d0268",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional email assistant. The following email is about MEETING/SCHEDULING. Extract date, time, and purpose if mentioned, and write a confirmation reply. If details are missing, politely ask the sender to confirm them.\n\nSender: {{ $('Gmail Trigger').item.json.From }}\nSubject: {{ $('Gmail Trigger').item.json.Subject }}\nEmail Content: {{ ($('Gmail Trigger').item.json.snippet || $('Gmail Trigger').item.json.Subject || 'No content available') }}\n\nFormat: Start with a greeting, 2-3 sentence body, end with closing + \"[Your Name]\".\n\nOutput strict JSON only:\n{\n  \"summary\": \"\",\n  \"suggested_reply\": \"\",\n  \"action_required\": true\n}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        432,
+        -32
+      ],
+      "id": "8c57012b-715a-44e4-b69f-cc56879b406c",
+      "name": "Message a model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "FpNbfH1B5Eac79X1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.Subject || $('Gmail Trigger').item.json.From) }}",
+        "message": "={{ JSON.parse($('Message a model1').item.json.candidates[0].content.parts[0].text).suggested_reply }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        944,
+        -32
+      ],
+      "id": "11517b14-2e32-4059-b2cb-d531fde277cc",
+      "name": "Create a draft1",
+      "webhookId": "3f873e4d-7512-44c7-b97b-9a03989d61a6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional email assistant. The following email is about INVOICE/BILLING. Write a short acknowledgment reply confirming receipt of the invoice or payment details.\n\nSender: {{ $('Gmail Trigger').item.json.From }}\nSubject: {{ $('Gmail Trigger').item.json.Subject }}\nEmail Content: {{ ($('Gmail Trigger').item.json.snippet || $('Gmail Trigger').item.json.Subject || 'No content available') }}\n\nFormat: Start with a greeting, 2-3 sentence body, end with closing + \"[Your Name]\".\n\nOutput strict JSON only:\n{\n  \"summary\": \"\",\n  \"suggested_reply\": \"\",\n  \"action_required\": true\n}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        48
+      ],
+      "id": "1c1966c1-2d93-47f9-8f5f-9abf77cd0bdf",
+      "name": "Message a model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "FpNbfH1B5Eac79X1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.Subject || $('Gmail Trigger').item.json.From) }}",
+        "message": "={{ JSON.parse($('Message a model2').item.json.candidates[0].content.parts[0].text).suggested_reply }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        512,
+        80
+      ],
+      "id": "1c573515-d6cd-4c8e-aa65-03be3823e25f",
+      "name": "Create a draft2",
+      "webhookId": "c60a2b47-de5a-42cd-9611-e08a33675340",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional email assistant. The following email is a CUSTOMER SUPPORT request. Write a polite, empathetic reply addressing their issue and mentioning that it's being looked into.\n\nSender: {{ $('Gmail Trigger').item.json.From }}\nSubject: {{ $('Gmail Trigger').item.json.Subject }}\nEmail Content: {{ ($('Gmail Trigger').item.json.snippet || $('Gmail Trigger').item.json.Subject || 'No content available') }}\n\nFormat: Start with a greeting, 2-3 sentence body, end with closing + \"[Your Name]\".\n\nOutput strict JSON only:\n{\n  \"summary\": \"\",\n  \"suggested_reply\": \"\",\n  \"action_required\": true\n}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        208
+      ],
+      "id": "e730b8ac-3080-409a-9c2d-0c7a8189144d",
+      "name": "Message a model3",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "FpNbfH1B5Eac79X1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.Subject || $('Gmail Trigger').item.json.From) }}",
+        "message": "={{ JSON.parse($('Message a model3').item.json.candidates[0].content.parts[0].text).suggested_reply }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1152,
+        192
+      ],
+      "id": "3254f963-61ac-4f2d-b857-0e30dec1b57a",
+      "name": "Create a draft3",
+      "webhookId": "17b6488f-043e-417c-8dc0-c2d55fbfcd0f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional email assistant. The following email is a NEWSLETTER/PROMOTIONAL email. No reply is needed.\n\nEmail Content: {{ ($('Gmail Trigger').item.json.snippet || $('Gmail Trigger').item.json.Subject || 'No content available') }}\n\nOutput strict JSON only:\n{\n  \"summary\": \"Brief one-line summary of the email.\",\n  \"suggested_reply\": \"\",\n  \"action_required\": false\n}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        352
+      ],
+      "id": "01c82feb-e6af-45f3-8f5b-bf3b623c6622",
+      "name": "Message a model4",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "FpNbfH1B5Eac79X1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.Subject || $('Gmail Trigger').item.json.From) }}",
+        "message": "={{ JSON.parse($('Message a model4').item.json.candidates[0].content.parts[0].text).suggested_reply }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1072,
+        384
+      ],
+      "id": "adcb79f5-2749-4cb2-84a8-4c73899d8184",
+      "name": "Create a draft4",
+      "webhookId": "450c2dff-8284-456a-b78a-61582a409010",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional email assistant. The following email is classified as SPAM/PHISHING. Do not reply.\n\nEmail Content: {{ ($('Gmail Trigger').item.json.snippet || $('Gmail Trigger').item.json.Subject || 'No content available') }}\n\nOutput strict JSON only:\n{\n  \"summary\": \"Brief one-line note on why this looks suspicious.\",\n  \"suggested_reply\": \"\",\n  \"action_required\": false\n}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        992,
+        528
+      ],
+      "id": "34d3c7d9-356d-48b7-85d5-eddc3a090f3f",
+      "name": "Message a model5",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "FpNbfH1B5Eac79X1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional email assistant. The following email is PERSONAL (from friends/family). Write a warm, casual, friendly reply.\n\nSender: {{ $('Gmail Trigger').item.json.From }}\nEmail Content: {{ ($('Gmail Trigger').item.json.snippet || $('Gmail Trigger').item.json.Subject || 'No content available') }}\n\nFormat: Casual greeting, short friendly reply, casual sign-off.\n\nOutput strict JSON only:\n{\n  \"summary\": \"\",\n  \"suggested_reply\": \"\",\n  \"action_required\": true\n}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        624,
+        640
+      ],
+      "id": "dd18f392-491b-41b4-80df-79b4f706f988",
+      "name": "Message a model6",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "FpNbfH1B5Eac79X1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.Subject || $('Gmail Trigger').item.json.From) }}",
+        "message": "={{ JSON.parse($('Message a model6').item.json.candidates[0].content.parts[0].text).suggested_reply }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1008,
+        752
+      ],
+      "id": "aa9b11fd-ad77-44bc-b367-487563e77fd9",
+      "name": "Create a draft5",
+      "webhookId": "e12d4549-649f-46c2-acfd-1bd0945ca83e",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional email assistant. The following email is a WORK UPDATE/PROJECT email. Write a brief professional acknowledgment reply confirming you've received the update.\n\nSender: {{ $('Gmail Trigger').item.json.From }}\nSubject: {{ $('Gmail Trigger').item.json.Subject }}\nEmail Content: {{ ($('Gmail Trigger').item.json.snippet || $('Gmail Trigger').item.json.Subject || 'No content available') }}\n\nFormat: Start with a greeting, 2-3 sentence body, end with closing + \"[Your Name]\".\n\nOutput strict JSON only:\n{\n  \"summary\": \"\",\n  \"suggested_reply\": \"\",\n  \"action_required\": true\n}"
+            }
+          ]
+        },
+        "simplify": false,
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -240,
+        480
+      ],
+      "id": "83b5eb2e-eca1-429b-9829-b7b87c4f683c",
+      "name": "Message a model7",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "FpNbfH1B5Eac79X1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.Subject || $('Gmail Trigger').item.json.From) }}",
+        "message": "={{ JSON.parse($('Message a model7').item.json.candidates[0].content.parts[0].text).suggested_reply }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        112,
+        480
+      ],
+      "id": "25a3b56e-10b5-4b65-8577-127ad24c3d8f",
+      "name": "Create a draft6",
+      "webhookId": "9245f3ec-0575-48f7-9542-f0b75499d301",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + ($('Gmail Trigger').item.json.Subject || $('Gmail Trigger').item.json.From) }}",
+        "message": "={{ JSON.parse($('Message a model5').item.json.candidates[0].content.parts[0].text).suggested_reply }}",
+        "options": {
+          "threadId": "={{ $('Gmail Trigger').item.json.threadId }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1376,
+        544
+      ],
+      "id": "51566474-21f2-4537-8582-9580e3668000",
+      "name": "Create a draft7",
+      "webhookId": "0c32f2ed-8a7d-427a-b143-456aab8ea6f2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ABCl1P031sODBL1w",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "3d881eeb-814f-4bad-818d-04a5e72ea8c0",
+              "leftValue": "={{ JSON.parse($json.candidates[0].content.parts[0].text).action_required }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        940,
+        472
+      ],
+      "id": "f9be2971-dbc5-4cdc-96a6-df6c4afc2f7c",
+      "name": "IF - Reply Needed (Newsletter)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "9b03a7c4-826a-446c-ac7a-62edf00117f9",
+              "leftValue": "={{ JSON.parse($json.candidates[0].content.parts[0].text).action_required }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1132,
+        648
+      ],
+      "id": "55d6c673-ba19-4b1f-923b-cb4a83ed821c",
+      "name": "IF - Reply Needed (Spam)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Text Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Text Classifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Classifier": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model6",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Message a model7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "Create a draft1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model2": {
+      "main": [
+        [
+          {
+            "node": "Create a draft2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model3": {
+      "main": [
+        [
+          {
+            "node": "Create a draft3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model4": {
+      "main": [
+        [
+          {
+            "node": "IF - Reply Needed (Newsletter)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model6": {
+      "main": [
+        [
+          {
+            "node": "Create a draft5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model7": {
+      "main": [
+        [
+          {
+            "node": "Create a draft6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model5": {
+      "main": [
+        [
+          {
+            "node": "IF - Reply Needed (Spam)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Reply Needed (Newsletter)": {
+      "main": [
+        [
+          {
+            "node": "Create a draft4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "IF - Reply Needed (Spam)": {
+      "main": [
+        [
+          {
+            "node": "Create a draft7",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "25355f30-0714-4484-a07b-5039aa03bb9c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "be63d088897cd0378af51739803e581d4bbddb1d0a47bf59d9e132efc9838f1b"
+  },
+  "id": "o5pYGwvC9BhPuhWM",
+  "tags": []
+}
